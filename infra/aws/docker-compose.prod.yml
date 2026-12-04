@@ -1,0 +1,10 @@
+# Override de produção para o deploy na AWS (EC2 + docker compose).
+# Aplicado por cima de ../docker-compose.yml:
+#   docker compose -f docker-compose.yml -f aws/docker-compose.prod.yml up -d --build
+#
+# Único ajuste necessário: publicar o api-gateway na porta 80 (URL pública limpa).
+# A porta 5050 do compose base continua publicada, mantendo paridade com o ambiente local.
+services:
+  api-gateway:
+    ports:
+      - "80:8080"

@@ -1,0 +1,85 @@
+@startuml DiagramaImplantacao
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontSize 12
+skinparam node {
+  BorderColor #2C3E50
+  BackgroundColor #ECF0F1
+}
+skinparam cloud {
+  BorderColor #2980B9
+  BackgroundColor #EBF5FB
+}
+skinparam database {
+  BorderColor #8E44AD
+  BackgroundColor #F4ECF7
+}
+skinparam artifact {
+  BorderColor #555555
+  BackgroundColor #FDFEFE
+}
+
+title Diagrama de Implantação — Portal Aventura (Sprint 4)
+
+node "Dispositivo Móvel\n(Android)" as MobileDevice {
+  artifact "App Mobile\n(React Native, MVVM)" as MobileApp
+}
+
+node "Servidor Inteli\n<<Docker Engine — Linux>>" as InteliServer {
+  node "Container: api-gateway\n<<host 5050 -> 8080>>" as ApiGateway {
+    artifact "API Gateway\n(ASP.NET Core)"
+  }
+  node "Container: auth-service\n<<host 5001 -> 8080>>" as AuthService {
+    artifact "Auth Service"
+  }
+  node "Container: catalog-service\n<<host 5002 -> 8080>>" as CatalogService {
+    artifact "Catalog Service"
+  }
+  node "Container: recommendation-service\n<<host 5003 -> 8080>>" as RecommendationService {
+    artifact "Recommendation Service\n(re-ranking geografico)"
+  }
+  node "Container: tracking-service\n<<host 5004 -> 8080>>" as TrackingService {
+    artifact "Tracking Service"
+  }
+  node "Container: database-api\n<<host 5005 -> 8080>>" as DatabaseApi {
+    artifact "Database API\n(unico acesso aos bancos)"
+  }
+  node "Container: inference-service\n<<host 5006 -> 8080>>" as InferenceService {
+    artifact "Inference Service\n(lookup de recomendacoes\npre-computadas)"
+  }
+  node "Container: training-pipeline\n<<job batch — profile training>>" as TrainingPipeline {
+    artifact "Training Pipeline\n(ML.NET — Item-Based KNN)"
+  }
+  database "Container: mongo\n<<mongo:7 + volume>>\n(interacoes comportamentais)" as MongoDB
+}
+
+cloud "Supabase\n<<PostgreSQL gerenciado + Auth>>" as Supabase {
+  database "Postgres\n(catalogo, usuarios,\nsessoes, recomendacoes)" as PostgresDB
+}
+
+cloud "Geocodificacao\n(Nominatim / OpenStreetMap)" as Geocoding
+
+MobileApp --> ApiGateway : HTTPS/REST
+
+ApiGateway --> AuthService : HTTP/REST
+ApiGateway --> CatalogService : HTTP/REST
+ApiGateway --> RecommendationService : HTTP/REST
+ApiGateway --> TrackingService : HTTP/REST
+
+RecommendationService --> InferenceService : HTTP/REST
+RecommendationService --> CatalogService : HTTP/REST
+RecommendationService --> Geocoding : HTTPS/REST
+
+CatalogService --> DatabaseApi : HTTP/REST
+CatalogService --> Geocoding : HTTPS/REST
+TrackingService --> DatabaseApi : HTTP/REST
+AuthService --> Supabase : HTTPS/REST (Auth)
+
+InferenceService --> DatabaseApi : HTTP/REST (recs pre-computadas)
+
+DatabaseApi --> PostgresDB : TCP 5432 (Npgsql)
+DatabaseApi --> MongoDB : TCP 27017 (MongoDB.Driver)
+
+TrainingPipeline --> DatabaseApi : HTTP/REST (leitura em lote + publica recomendacoes)
+
+@enduml

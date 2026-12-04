@@ -1,0 +1,185 @@
+# Defaults reaproveitados por todos os serviços .NET via YAML anchor (<<: *dotnet-defaults).
+# Mantém limites de memória e healthcheck consistentes sem repetir em cada serviço.
+x-dotnet-service: &dotnet-defaults
+  env_file:
+    - ../.env
+  restart: unless-stopped
+  # Limite rígido: o GC do .NET respeita o cgroup e se adapta a este teto.
+  mem_limit: 256m
+  # Reserva "macia" usada pelo scheduler do Docker.
+  mem_reservation: 128m
+  # wget vem do busybox da imagem alpine; --spider só checa o status, não baixa corpo.
+  healthcheck:
+    test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/health"]
+    interval: 15s
+    timeout: 3s
+    retries: 5
+    start_period: 20s
+
+services:
+  api-gateway:
+    <<: *dotnet-defaults
+    build:
+      context: ../src/backend/api-gateway
+      dockerfile: Dockerfile
+    container_name: aventura-api-gateway
+    ports:
+      - "5050:8080"
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+      recommendation-service:
+        condition: service_healthy
+      tracking-service:
+        condition: service_healthy
+
+  auth-service:
+    <<: *dotnet-defaults
+    build:
+      context: ../src/backend/auth-service
+      dockerfile: Dockerfile
+    container_name: aventura-auth-service
+    ports:
+      - "5001:8080"
+
+  catalog-service:
+    <<: *dotnet-defaults
+    build:
+      context: ../src/backend/catalog-service
+      dockerfile: Dockerfile
+    container_name: aventura-catalog-service
+    ports:
+      - "5002:8080"
+    depends_on:
+      database-api:
+        condition: service_healthy
+
+  recommendation-service:
+    <<: *dotnet-defaults
+    build:
+      context: ../src/backend/recommendation-service
+      dockerfile: Dockerfile
+    container_name: aventura-recommendation-service
+    ports:
+      - "5003:8080"
+    environment:
+      - Services__InferenceServiceUrl=http://inference-service:8080
+      - Services__CatalogServiceUrl=http://catalog-service:8080
+    depends_on:
+      catalog-service:
+        condition: service_healthy
+      tracking-service:
+        condition: service_healthy
+      inference-service:
+        condition: service_healthy
+
+  tracking-service:
+    <<: *dotnet-defaults
+    build:
+      context: ../src/backend/tracking-service
+      dockerfile: Dockerfile
+    container_name: aventura-tracking-service
+    ports:
+      - "5004:8080"
+    environment:
+      - Services__DatabaseApiUrl=http://database-api:8080
+    depends_on:
+      database-api:
+        condition: service_healthy
+
+  database-api:
+    <<: *dotnet-defaults
+    build:
+      context: ../src/database-api
+      dockerfile: Dockerfile
+    container_name: aventura-database-api
+    ports:
+      - "5005:8080"
+    # Escala da database-api (gargalo de leitura do catálogo no teste k6).
+    # Vertical: mais memória que o teto padrão (256m) dá folga ao cache de catálogo
+    # e ao GC do .NET sob concorrência — sobrescreve o mem_limit do anchor *dotnet-defaults.
+    mem_limit: 512m
+    mem_reservation: 256m
+    # Horizontal (capacidade do RNF02, ≥ 500 req/s): subir réplicas atrás do gateway/
+    # catalog-service, que resolvem "database-api:8080" via DNS round-robin do Docker.
+    # Para N instâncias, remover container_name e a porta fixa e rodar:
+    #   docker compose up -d --scale database-api=3
+    environment:
+      - MONGO_CONNECTION_STRING=mongodb://mongo:27017
+      - MONGO_DATABASE_NAME=aventura
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  inference-service:
+    <<: *dotnet-defaults
+    build:
+      context: ../src/recommendation-engine/inference-service
+      dockerfile: Dockerfile
+    container_name: aventura-inference-service
+    ports:
+      - "5006:8080"
+    environment:
+      - Services__DatabaseApiUrl=http://database-api:8080
+    depends_on:
+      database-api:
+        condition: service_healthy
+
+  mongo:
+    image: mongo:7
+    container_name: aventura-mongo
+    volumes:
+      - mongo-data:/data/db
+    restart: unless-stopped
+    mem_limit: 512m
+    mem_reservation: 256m
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # Semeia um documento de recomendações de popularidade ("__popular__") assim que
+  # o database-api estiver saudável, para que a Home exiba recomendações reais mesmo
+  # sem o training-pipeline ter rodado. Upsert idempotente; roda e encerra.
+  recommendations-seed:
+    image: curlimages/curl:8.10.1
+    container_name: aventura-recommendations-seed
+    depends_on:
+      database-api:
+        condition: service_healthy
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - |
+        echo "aguardando database-api aceitar seed de recomendacoes..."
+        until curl -sf -o /dev/null -X POST http://database-api:8080/recommendations/bulk \
+          -H "Content-Type: application/json" \
+          -d '{"Documents":[{"UserId":"__popular__","Strategy":"popularity","ModelVersion":"seed","Items":[{"ItemId":"14","Score":0.99,"Rank":1},{"ItemId":"20","Score":0.94,"Rank":2},{"ItemId":"77","Score":0.89,"Rank":3},{"ItemId":"195","Score":0.84,"Rank":4},{"ItemId":"344","Score":0.79,"Rank":5},{"ItemId":"9","Score":0.74,"Rank":6},{"ItemId":"18","Score":0.69,"Rank":7},{"ItemId":"24","Score":0.64,"Rank":8}]}]}'; do
+          sleep 3
+        done
+        echo "seed de recomendacoes (__popular__) aplicado."
+
+  training-pipeline:
+    build:
+      context: ../src/recommendation-engine/training-pipeline
+      dockerfile: Dockerfile
+    container_name: aventura-training-pipeline
+    env_file:
+      - ../.env
+    environment:
+      - Services__DatabaseApiUrl=http://database-api:8080
+    mem_limit: 512m
+    mem_reservation: 256m
+    depends_on:
+      database-api:
+        condition: service_healthy
+    profiles:
+      - training
+
+volumes:
+  mongo-data:

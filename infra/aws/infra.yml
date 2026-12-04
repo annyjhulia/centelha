@@ -1,0 +1,154 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Portal Aventura - Infra do MVP (AWS Academy Learner Lab).
+  Provisiona uma instancia EC2 que sobe toda a stack de microsservicos .NET
+  via docker compose (o proprio host constroi as imagens). Expoe o api-gateway
+  publicamente. Compativel com as restricoes do Learner Lab: nao cria roles IAM
+  (reutiliza LabInstanceProfile/LabRole) e nao usa App Runner/CodeBuild.
+
+Parameters:
+  SourceBucket:
+    Type: String
+    Description: Bucket S3 com os artefatos de deploy (source.tar.gz e app.env).
+  SourceKey:
+    Type: String
+    Default: source.tar.gz
+    Description: Chave do tarball com o codigo-fonte (raiz do repo, sem mobile/bin/obj).
+  EnvKey:
+    Type: String
+    Default: app.env
+    Description: Chave do arquivo .env (segredos) no bucket. NUNCA vai no template.
+  InstanceType:
+    Type: String
+    Default: t3.large
+    AllowedValues: [t3.medium, t3.large, t3.xlarge]
+    Description: t3.large recomendado (build de 8 imagens .NET + Mongo).
+  KeyName:
+    Type: String
+    Default: vockey
+    Description: Key pair de EC2 para SSH. Default vockey (Learner Lab). Em conta paga, passe KEY_NAME=seu-key-pair; KEY_NAME vazio sobe sem SSH (apenas SSM).
+  InstanceProfileName:
+    Type: String
+    Default: LabInstanceProfile
+    Description: IAM instance profile anexado a instancia. Learner Lab usa LabInstanceProfile; em conta propria, crie um role com AmazonSSMManagedInstanceCore + leitura no S3 e informe o instance profile aqui.
+  VolumeSizeGb:
+    Type: Number
+    Default: 30
+    Description: Tamanho do disco raiz (build .NET precisa de espaco).
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Amazon Linux 2023 mais recente (resolvido via SSM Parameter Store).
+
+Conditions:
+  # Permite subir sem SSH: KEY_NAME vazio -> KeyName nao e definido na instancia.
+  HasKeyName: !Not [!Equals [!Ref KeyName, ""]]
+
+Resources:
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Portal Aventura MVP - HTTP publico + SSH
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: api-gateway (porta publica)
+        - IpProtocol: tcp
+          FromPort: 5050
+          ToPort: 5050
+          CidrIp: 0.0.0.0/0
+          Description: api-gateway (porta de dev, igual ao docker-compose local)
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+          Description: SSH
+      Tags:
+        - Key: Project
+          Value: portal-aventura
+        - Key: Name
+          Value: portal-aventura-mvp-sg
+
+  AppInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref InstanceType
+      KeyName: !If [HasKeyName, !Ref KeyName, !Ref "AWS::NoValue"]
+      IamInstanceProfile: !Ref InstanceProfileName
+      SecurityGroupIds:
+        - !Ref AppSecurityGroup
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: !Ref VolumeSizeGb
+            VolumeType: gp3
+            DeleteOnTermination: true
+      Tags:
+        - Key: Name
+          Value: portal-aventura-mvp
+        - Key: Project
+          Value: portal-aventura
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -xe
+          exec > /var/log/portal-aventura-bootstrap.log 2>&1
+
+          echo "== instalando docker =="
+          dnf update -y
+          dnf install -y docker tar
+          systemctl enable --now docker
+          usermod -aG docker ec2-user
+
+          echo "== instalando docker compose plugin =="
+          mkdir -p /usr/local/lib/docker/cli-plugins
+          curl -SL https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-x86_64 \
+            -o /usr/local/lib/docker/cli-plugins/docker-compose
+          chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+
+          echo "== baixando artefatos do S3 =="
+          mkdir -p /opt/app
+          cd /opt/app
+          aws s3 cp s3://${SourceBucket}/${SourceKey} /opt/app/source.tar.gz
+          aws s3 cp s3://${SourceBucket}/${EnvKey} /opt/app/.env
+          tar -xzf source.tar.gz -C /opt/app
+
+          echo "== subindo a stack (o host constroi as imagens) =="
+          cd /opt/app/infra
+          docker compose -f docker-compose.yml -f aws/docker-compose.prod.yml up -d --build
+
+          echo "== bootstrap concluido =="
+
+  AppEip:
+    Type: AWS::EC2::EIP
+    Properties:
+      InstanceId: !Ref AppInstance
+      Tags:
+        - Key: Name
+          Value: portal-aventura-mvp-eip
+
+Outputs:
+  InstanceId:
+    Description: ID da instancia EC2
+    Value: !Ref AppInstance
+  PublicIp:
+    Description: IP publico (Elastic IP)
+    Value: !Ref AppEip
+  PublicUrl:
+    Description: URL publica do api-gateway (porta 80, via sslip.io)
+    Value: !Sub
+      - "http://${DashedIp}.sslip.io"
+      - DashedIp: !Join ["-", !Split [".", !Ref AppEip]]
+  PublicUrlPort5050:
+    Description: URL publica na porta 5050 (mesma do docker-compose local)
+    Value: !Sub
+      - "http://${DashedIp}.sslip.io:5050"
+      - DashedIp: !Join ["-", !Split [".", !Ref AppEip]]
+  HealthCheck:
+    Description: Endpoint de health do gateway
+    Value: !Sub
+      - "http://${DashedIp}.sslip.io/health"
+      - DashedIp: !Join ["-", !Split [".", !Ref AppEip]]
