@@ -1,0 +1,28 @@
+# Build artifacts — devem ser regenerados dentro do container
+bin/
+obj/
+
+# IDE/editor caches
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Test outputs
+TestResults/
+
+# Subprojeto de testes — não é copiado pra imagem da api
+tests/
+
+# VCS / docs irrelevantes para o build
+.git/
+.gitignore
+.github/
+*.md
+Dockerfile
+.dockerignore
+
+# Segredos — nunca entram na imagem (vem via env_file no compose)
+.env
+.env.*
+!.env.example

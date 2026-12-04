@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/services/">
+    <Project Path="api-gateway/ApiGateway.csproj" />
+    <Project Path="auth-service/AuthService.csproj" />
+    <Project Path="catalog-service/CatalogService.csproj" />
+    <Project Path="recommendation-service/RecommendationService.csproj" />
+    <Project Path="tracking-service/TrackingService.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ApiGateway.Tests/ApiGateway.Tests.csproj" />
+    <Project Path="tests/AuthService.Tests/AuthService.Tests.csproj" />
+    <Project Path="tests/CatalogService.Tests/CatalogService.Tests.csproj" />
+    <Project Path="tests/RecommendationService.Tests/RecommendationService.Tests.csproj" />
+    <Project Path="tests/TrackingService.Tests/TrackingService.Tests.csproj" />
+  </Folder>
+</Solution>

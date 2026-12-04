@@ -1,0 +1,1097 @@
+{
+  "title": "Portal Aventura — Contratos de APIs",
+  "description": "Estrutura completa de dados de entrada e saída de todos os serviços do Portal Aventura (Auth Service, Catalog Service, Nearby/Geolocalização, API Gateway, Recommendation Service, Tracking Service, Database API, Inference Service). Cada serviço expõe uma seção com suas rotas, parâmetros e exemplos de payload.",
+  "version": "1.1.0",
+  "services": {
+
+    "auth-service": {
+      "description": "Serviço de autenticação. Integra com Supabase Auth (e-mail/senha e OAuth Google). Base URL interna: http://auth-service:5001",
+      "routes": [
+
+        {
+          "id": "POST /auth/login",
+          "method": "POST",
+          "path": "/auth/login",
+          "summary": "Autenticação com e-mail e senha.",
+          "auth": "none",
+          "request": {
+            "contentType": "application/json",
+            "body": {
+              "email": { "type": "string", "format": "email", "required": true, "example": "usuario@email.com" },
+              "password": { "type": "string", "minLength": 6, "required": true, "example": "senhaSegura123" }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Login realizado com sucesso.",
+              "body": {
+                "accessToken":  { "type": "string", "description": "JWT de acesso emitido pelo Supabase." },
+                "refreshToken": { "type": "string", "description": "Token de renovação de sessão." },
+                "expiresIn":    { "type": "integer", "description": "TTL do accessToken em segundos." },
+                "user": {
+                  "id":    { "type": "string", "description": "UUID do usuário no Supabase." },
+                  "email": { "type": "string" },
+                  "name":  { "type": "string", "nullable": true }
+                }
+              },
+              "example": {
+                "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+                "refreshToken": "v1.MpTaKjfz...",
+                "expiresIn": 3600,
+                "user": { "id": "a1b2c3d4-...", "email": "usuario@email.com", "name": "João Silva" }
+              }
+            },
+            "400": { "description": "Corpo inválido ou campos obrigatórios ausentes.", "body": { "message": { "type": "string" } } },
+            "401": { "description": "Credenciais inválidas.", "body": { "message": { "type": "string" }, "details": { "type": "string" } } }
+          }
+        },
+
+        {
+          "id": "POST /auth/register",
+          "method": "POST",
+          "path": "/auth/register",
+          "summary": "Cadastro de novo usuário.",
+          "auth": "none",
+          "request": {
+            "contentType": "application/json",
+            "body": {
+              "fullName":    { "type": "string", "required": true, "example": "João Silva" },
+              "email":       { "type": "string", "format": "email", "required": true, "example": "joao@email.com" },
+              "password":    { "type": "string", "minLength": 6, "required": true, "example": "senhaSegura123" },
+              "preferences": { "type": "array", "items": { "type": "string" }, "nullable": true, "example": ["Musical", "Drama"] }
+            }
+          },
+          "responses": {
+            "200": { "description": "Cadastro realizado. Retorna o mesmo contrato de AuthResponse do login." },
+            "400": { "description": "Dados inválidos.", "body": { "message": { "type": "string" } } }
+          }
+        },
+
+        {
+          "id": "GET /auth/google/start",
+          "method": "GET",
+          "path": "/auth/google/start",
+          "summary": "Gera a URL de redirecionamento para o fluxo OAuth Google.",
+          "auth": "none",
+          "request": {
+            "queryParams": {
+              "redirectTo": { "type": "string", "required": true, "description": "URL de callback após a autenticação Google.", "example": "aventura://auth/callback" }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "URL de autorização do Google gerada.",
+              "body": { "url": { "type": "string", "format": "uri", "description": "URL para redirecionar o usuário ao Google." } },
+              "example": { "url": "https://accounts.google.com/o/oauth2/auth?client_id=...&redirect_uri=..." }
+            },
+            "400": { "description": "Parâmetro redirectTo ausente ou inválido.", "body": { "message": { "type": "string" } } }
+          }
+        },
+
+        {
+          "id": "POST /auth/external/complete",
+          "method": "POST",
+          "path": "/auth/external/complete",
+          "summary": "Conclui o fluxo OAuth Google trocando o código de autorização por tokens de sessão.",
+          "auth": "none",
+          "request": {
+            "contentType": "application/json",
+            "body": {
+              "accessToken":  { "type": "string", "required": true, "description": "Token de acesso retornado pelo callback OAuth." },
+              "refreshToken": { "type": "string", "required": true, "description": "Token de renovação retornado pelo callback OAuth." }
+            }
+          },
+          "responses": {
+            "200": { "description": "Sessão iniciada. Retorna AuthResponse." },
+            "400": { "description": "Tokens ausentes ou inválidos." }
+          }
+        },
+
+        {
+          "id": "POST /auth/refresh",
+          "method": "POST",
+          "path": "/auth/refresh",
+          "summary": "Renova a sessão usando o refreshToken.",
+          "auth": "none",
+          "request": {
+            "contentType": "application/json",
+            "body": {
+              "refreshToken": { "type": "string", "required": true, "example": "v1.MpTaKjfz..." }
+            }
+          },
+          "responses": {
+            "200": { "description": "Novos tokens emitidos. Retorna AuthResponse." },
+            "401": { "description": "RefreshToken inválido ou expirado." }
+          }
+        },
+
+        {
+          "id": "GET /auth/me",
+          "method": "GET",
+          "path": "/auth/me",
+          "summary": "Retorna os dados do usuário autenticado.",
+          "auth": "Bearer JWT",
+          "request": {
+            "headers": {
+              "Authorization": { "type": "string", "required": true, "example": "Bearer eyJhbGci..." }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Dados do usuário autenticado.",
+              "body": {
+                "id":    { "type": "string" },
+                "email": { "type": "string" },
+                "name":  { "type": "string", "nullable": true }
+              },
+              "example": { "id": "a1b2c3d4-...", "email": "joao@email.com", "name": "João Silva" }
+            },
+            "401": { "description": "Token ausente ou inválido." }
+          }
+        },
+
+        {
+          "id": "GET /auth/profile",
+          "method": "GET",
+          "path": "/auth/profile",
+          "summary": "Retorna o perfil do usuário autenticado, incluindo as preferências.",
+          "auth": "Bearer JWT",
+          "request": {
+            "headers": {
+              "Authorization": { "type": "string", "required": true, "example": "Bearer eyJhbGci..." }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Perfil do usuário autenticado.",
+              "body": {
+                "id":          { "type": "string" },
+                "email":       { "type": "string" },
+                "name":        { "type": "string", "nullable": true },
+                "preferences": { "type": "array", "items": { "type": "string" } }
+              },
+              "example": { "id": "a1b2c3d4-...", "email": "joao@email.com", "name": "João Silva", "preferences": ["Musical", "Drama"] }
+            },
+            "401": { "description": "Token ausente ou inválido." }
+          }
+        }
+
+      ]
+    },
+
+    "catalog-service": {
+      "description": "Serviço de catálogo de espetáculos e teatros. Expõe listagens, filtros e busca de espetáculos por proximidade. Base URL interna: http://catalog-service:5002",
+      "routes": [
+
+        {
+          "id": "GET /shows",
+          "method": "GET",
+          "path": "/shows",
+          "summary": "Lista espetáculos com filtros e paginação.",
+          "auth": "Bearer JWT (via API Gateway)",
+          "request": {
+            "queryParams": {
+              "title":              { "type": "string",  "required": false, "description": "Busca parcial e case-insensitive no título.", "example": "Rei" },
+              "genre":              { "type": "string",  "required": false, "description": "Filtro parcial e case-insensitive no gênero.", "example": "Musical" },
+              "startDate":          { "type": "string",  "format": "date-time", "required": false, "description": "Retorna apenas espetáculos com data de início >= este valor (ISO 8601).", "example": "2025-06-01T00:00:00Z" },
+              "endDate":            { "type": "string",  "format": "date-time", "required": false, "description": "Retorna espetáculos cuja data de término <= este valor.", "example": "2025-12-31T23:59:59Z" },
+              "aventuraProduction": { "type": "boolean", "required": false, "description": "true para retornar apenas produções da Aventura Teatros.", "example": true },
+              "page":               { "type": "integer", "minimum": 1, "default": 1, "description": "Número da página (base 1)." },
+              "pageSize":           { "type": "integer", "minimum": 1, "maximum": 100, "default": 10, "description": "Itens por página (máximo 100)." }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Lista paginada de espetáculos.",
+              "body": {
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "id":                 { "type": "string", "format": "uuid" },
+                    "sourceItemId":       { "type": "integer", "description": "ID historico usado pelos modelos de recomendacao." },
+                    "title":              { "type": "string" },
+                    "description":        { "type": "string", "nullable": true },
+                    "aventuraProduction": { "type": "boolean" },
+                    "startDate":          { "type": "string", "format": "date-time" },
+                    "endDate":            { "type": "string", "format": "date-time", "nullable": true },
+	                    "purchaseLink":       { "type": "string", "format": "uri", "nullable": true, "description": "Link para ticketeira parceira (ex.: Sympla)." },
+	                    "genres":             { "type": "array", "items": { "type": "string" } },
+	                    "venues": {
+	                      "type": "array",
+                      "items": {
+                        "id":      { "type": "string", "format": "uuid" },
+                        "name":    { "type": "string" },
+	                        "address": { "type": "string" }
+	                      }
+	                    },
+	                    "ratingAverage": { "type": "number", "nullable": true, "description": "Média das avaliações reais registradas no Postgres." },
+	                    "ratingCount":   { "type": "integer", "description": "Quantidade de avaliações reais registradas no Postgres." },
+	                    "createdAt": { "type": "string", "format": "date-time" }
+	                  }
+	                },
+                "pagination": {
+                  "page":       { "type": "integer" },
+                  "pageSize":   { "type": "integer" },
+                  "totalItems": { "type": "integer" },
+                  "totalPages": { "type": "integer" }
+                }
+              },
+              "example": {
+                "data": [
+                  {
+                    "id": "f3a1c2d4-0000-0000-0000-000000000001",
+                    "sourceItemId": 42,
+                    "title": "O Rei Leão",
+                    "description": "O clássico da Broadway chega ao Brasil.",
+                    "aventuraProduction": true,
+                    "startDate": "2025-07-01T20:00:00Z",
+                    "endDate": "2025-12-31T00:00:00Z",
+	                    "purchaseLink": "https://www.sympla.com.br/evento/rei-leao",
+	                    "genres": ["Musical", "Infantil"],
+	                    "venues": [
+	                      { "id": "v0000001-0000-0000-0000-000000000001", "name": "Teatro Riachuelo RJ", "address": "Rua do Passeio, 38 — Centro, Rio de Janeiro/RJ" }
+	                    ],
+	                    "ratingAverage": 4.8,
+	                    "ratingCount": 1243,
+	                    "createdAt": "2025-01-15T10:30:00Z"
+	                  }
+	                ],
+                "pagination": { "page": 1, "pageSize": 10, "totalItems": 1, "totalPages": 1 }
+              }
+            },
+            "502": { "description": "Database API indisponível.", "body": { "error": { "type": "string" } } }
+	          }
+	        },
+
+	        {
+	          "id": "GET /shows/{id}",
+	          "method": "GET",
+	          "path": "/shows/{id}",
+	          "summary": "Retorna os detalhes reais de um espetáculo pelo UUID.",
+	          "auth": "Bearer JWT (via API Gateway)",
+	          "request": {
+	            "pathParams": {
+	              "id": { "type": "string", "format": "uuid", "required": true, "description": "UUID do espetáculo.", "example": "f3a1c2d4-0000-0000-0000-000000000001" }
+	            }
+	          },
+	          "responses": {
+	            "200": {
+	              "description": "Detalhes do espetáculo com dados vindos do Postgres.",
+	              "body": {
+	                "id":                 { "type": "string", "format": "uuid" },
+	                "sourceItemId":       { "type": "integer", "description": "ID historico usado pelos modelos de recomendacao." },
+	                "title":              { "type": "string" },
+	                "description":        { "type": "string", "nullable": true },
+	                "aventuraProduction": { "type": "boolean" },
+	                "startDate":          { "type": "string", "format": "date-time" },
+	                "endDate":            { "type": "string", "format": "date-time", "nullable": true },
+	                "purchaseLink":       { "type": "string", "format": "uri", "nullable": true },
+	                "genres":             { "type": "array", "items": { "type": "string" } },
+	                "venues": {
+	                  "type": "array",
+	                  "items": {
+	                    "id":      { "type": "string", "format": "uuid" },
+	                    "name":    { "type": "string" },
+	                    "address": { "type": "string" }
+	                  }
+	                },
+	                "sessions": {
+	                  "type": "array",
+	                  "items": {
+	                    "id":          { "type": "string", "format": "uuid" },
+	                    "venueId":     { "type": "string", "format": "uuid" },
+	                    "venueName":   { "type": "string" },
+	                    "sessionDate": { "type": "string", "format": "date-time" },
+	                    "notes":       { "type": "string", "nullable": true }
+	                  }
+	                },
+	                "ratingAverage": { "type": "number", "nullable": true },
+	                "ratingCount":   { "type": "integer" },
+	                "createdAt":     { "type": "string", "format": "date-time" }
+	              }
+	            },
+	            "404": { "description": "Espetáculo não encontrado.", "body": { "message": { "type": "string" } } },
+	            "502": { "description": "Database API indisponível.", "body": { "error": { "type": "string" } } }
+	          }
+	        },
+
+	        {
+	          "id": "GET /shows/source/{sourceItemId}",
+	          "method": "GET",
+	          "path": "/shows/source/{sourceItemId}",
+	          "summary": "Retorna um espetáculo pelo ID historico usado pelos modelos de recomendacao.",
+	          "auth": "Bearer JWT (via API Gateway)",
+	          "request": {
+	            "pathParams": {
+	              "sourceItemId": { "type": "integer", "required": true, "description": "ID historico do item no dataset/modelo.", "example": 42 }
+	            }
+	          },
+	          "responses": {
+	            "200": {
+	              "description": "Espetáculo correspondente ao sourceItemId informado.",
+	              "body": "Mesmo item de resposta de GET /shows."
+	            },
+	            "404": { "description": "Espetáculo não encontrado." },
+	            "502": { "description": "Database API indisponível.", "body": { "error": { "type": "string" } } }
+	          }
+	        },
+
+	        {
+	          "id": "GET /shows/upcoming",
+	          "method": "GET",
+	          "path": "/shows/upcoming",
+	          "summary": "Lista espetáculos com pelo menos uma sessão futura, sem duplicar eventos.",
+	          "auth": "Bearer JWT (via API Gateway)",
+	          "request": {
+	            "queryParams": {
+	              "title":              { "type": "string",  "required": false, "description": "Busca parcial e case-insensitive no título." },
+	              "genre":              { "type": "string",  "required": false, "description": "Filtro parcial e case-insensitive no gênero." },
+	              "aventuraProduction": { "type": "boolean", "required": false, "description": "true para retornar apenas produções da Aventura Teatros." },
+	              "page":               { "type": "integer", "minimum": 1, "default": 1, "description": "Número da página (base 1)." },
+	              "pageSize":           { "type": "integer", "minimum": 1, "maximum": 100, "default": 10, "description": "Itens por página (máximo 100)." }
+	            }
+	          },
+	          "responses": {
+	            "200": {
+	              "description": "Lista paginada de espetáculos ordenada pela menor sessão futura (`MIN(sessions.session_date)`).",
+	              "body": "Mesmo contrato de resposta de GET /shows."
+	            },
+	            "502": { "description": "Database API indisponível.", "body": { "error": { "type": "string" } } }
+	          }
+	        },
+
+	        {
+	          "id": "GET /catalog/shows",
+          "method": "GET",
+          "path": "/catalog/shows",
+          "summary": "Lista resumida de espetáculos com filtro por título e gênero (endpoint legado).",
+          "auth": "Bearer JWT (via API Gateway)",
+          "request": {
+            "queryParams": {
+              "query": { "type": "string", "required": false, "description": "Busca por título." },
+              "genre": { "type": "string", "required": false, "description": "Filtro por gênero." }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Lista de espetáculos com total.",
+              "body": {
+                "shows": {
+                  "type": "array",
+                  "items": {
+                    "id":        { "type": "string", "format": "uuid" },
+                    "title":     { "type": "string" },
+                    "genre":     { "type": "string" },
+                    "rating":    { "type": "number" },
+	                    "priceFrom": { "type": "string", "description": "Placeholder legado; como preço não existe no Postgres, retorna 'Consulte a ticketeira'." }
+                  }
+                },
+                "total": { "type": "integer" }
+              }
+            },
+            "400": { "description": "Parâmetros inválidos." }
+          }
+        },
+
+        {
+          "id": "GET /catalog/shows/upcoming",
+          "method": "GET",
+          "path": "/catalog/shows/upcoming",
+          "summary": "Retorna espetáculos com estreia próxima.",
+          "auth": "Bearer JWT (via API Gateway)",
+          "request": {},
+          "responses": {
+            "200": {
+              "description": "Lista de ShowSummary com estreias futuras.",
+              "body": {
+                "type": "array",
+                "items": {
+                  "id":        { "type": "string", "format": "uuid" },
+                  "title":     { "type": "string" },
+                  "genre":     { "type": "string" },
+                  "rating":    { "type": "number" },
+	                  "priceFrom": { "type": "string", "description": "Placeholder legado; como preço não existe no Postgres, retorna 'Consulte a ticketeira'." }
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "id": "GET /catalog/shows/{id}",
+          "method": "GET",
+          "path": "/catalog/shows/{id}",
+          "summary": "Retorna os detalhes completos de um espetáculo.",
+          "auth": "Bearer JWT (via API Gateway)",
+          "request": {
+            "pathParams": {
+              "id": { "type": "string", "format": "uuid", "required": true, "description": "UUID do espetáculo.", "example": "f3a1c2d4-0000-0000-0000-000000000001" }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Detalhes completos do espetáculo.",
+              "body": {
+                "id":          { "type": "string", "format": "uuid" },
+                "title":       { "type": "string" },
+                "genre":       { "type": "string" },
+                "description": { "type": "string", "nullable": true },
+                "rating":      { "type": "number" },
+                "ratingCount": { "type": "integer" },
+                "startDate":   { "type": "string", "format": "date-time" },
+                "endDate":     { "type": "string", "format": "date-time", "nullable": true },
+                "venue":       { "type": "string", "nullable": true },
+	                "priceFrom":   { "type": "string", "description": "Placeholder legado; como preço não existe no Postgres, retorna 'Consulte a ticketeira'." }
+              },
+              "example": {
+                "id": "f3a1c2d4-0000-0000-0000-000000000001",
+                "title": "O Rei Leão",
+                "genre": "Musical",
+                "description": "O clássico da Broadway chega ao Brasil.",
+                "rating": 4.8,
+                "ratingCount": 1243,
+                "startDate": "2025-07-01T20:00:00Z",
+                "endDate": "2025-12-31T00:00:00Z",
+                "venue": "Teatro Riachuelo RJ",
+                "priceFrom": "Consulte a ticketeira"
+              }
+            },
+            "404": { "description": "Espetáculo não encontrado.", "body": { "message": { "type": "string" } } }
+          }
+        },
+
+        {
+          "id": "GET /api/nearby",
+          "method": "GET",
+          "path": "/api/nearby",
+          "summary": "Retorna venues reais próximos à coordenada do usuário, ordenados por distância. Usa Nominatim (OpenStreetMap).",
+          "auth": "Bearer JWT (via API Gateway)",
+          "request": {
+            "queryParams": {
+              "lat":      { "type": "number", "required": true,  "description": "Latitude do usuário capturada no mobile.", "example": -22.9068 },
+              "lng":      { "type": "number", "required": true,  "description": "Longitude do usuário capturada no mobile.", "example": -43.1729 },
+              "radiusKm": { "type": "number", "required": false, "default": 50, "description": "Raio de busca em quilômetros.", "example": 30 }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Lista de teatros dentro do raio, ordenados por distância crescente.",
+              "body": {
+                "type": "array",
+                "items": {
+                  "id":               { "type": "string", "format": "uuid" },
+                  "name":             { "type": "string" },
+                  "address":          { "type": "string" },
+                  "latitude":         { "type": "number" },
+                  "longitude":        { "type": "number" },
+                  "distanceKm":       { "type": "number", "description": "Distância em km (2 casas decimais)." },
+                  "formattedAddress": { "type": "string" }
+                }
+              },
+              "example": [
+                {
+                  "id": "9f7c9f9a-26a9-4304-830a-2b40273a4bc9",
+                  "name": "Teatro Riachuelo RJ",
+                  "address": "Rua do Passeio, 38, Centro, Rio de Janeiro, RJ",
+                  "latitude": -22.9056,
+                  "longitude": -43.1752,
+                  "distanceKm": 0.21,
+                  "formattedAddress": "Rua do Passeio, 38 — Centro, Rio de Janeiro"
+                }
+              ]
+            },
+            "400": { "description": "Coordenadas inválidas (lat=0 e lng=0).", "body": { "error": { "type": "string" } } }
+          }
+        }
+
+      ]
+    },
+
+    "api-gateway": {
+      "description": "Ponto único de entrada para clientes mobile e web. Valida JWTs e roteia para o serviço correto. Base URL: http://localhost:5050 (desenvolvimento via Docker Compose). Em produção expõe HTTPS.",
+      "notes": [
+        "Todos os endpoints de catalog, tracking e recommendation são roteados pelo Gateway com validação de JWT.",
+        "O Gateway valida a assinatura e expiração dos tokens JWT emitidos pelo Supabase Auth.",
+        "Requisições sem token ou com token inválido retornam 401."
+      ],
+      "routes": [
+        {
+          "id": "GET /gateway/me",
+          "method": "GET",
+          "path": "/gateway/me",
+          "summary": "Retorna as claims do token JWT do usuário autenticado.",
+          "auth": "Bearer JWT",
+          "request": {
+            "headers": {
+              "Authorization": { "type": "string", "required": true, "example": "Bearer eyJhbGci..." }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Claims decodificadas do token.",
+              "body": {
+                "id":    { "type": "string", "description": "sub / NameIdentifier do token." },
+                "email": { "type": "string", "nullable": true },
+                "role":  { "type": "string", "nullable": true }
+              },
+              "example": { "id": "a1b2c3d4-...", "email": "joao@email.com", "role": "user" }
+            },
+            "401": { "description": "Token ausente ou inválido." }
+          }
+        }
+      ]
+    },
+
+    "database-api": {
+      "description": "Microserviço transversal de acesso a dados. Único componente da arquitetura que fala TCP direto com Postgres (Npgsql) e MongoDB (MongoDB.Driver). Todos os demais serviços — catalog-service, recommendation-service, training-pipeline — consomem esta API via HTTPS/REST. Base URL interna: http://database-api:5005",
+      "notes": [
+        "Acesso restrito à rede interna Docker — não exposto ao API Gateway nem aos clientes mobile/web.",
+        "Sem ORM: Postgres acessado via NpgsqlCommand (SQL na mão); Mongo via MongoDB.Driver."
+      ],
+      "routes": [
+
+        {
+          "id": "GET /health/postgres",
+          "method": "GET",
+          "path": "/health/postgres",
+          "summary": "Sonda de saúde da conexão com o PostgreSQL (operacional).",
+          "auth": "none (rede interna)",
+          "responses": {
+            "200": { "description": "Conexão saudável." },
+            "503": { "description": "PostgreSQL indisponível." }
+          }
+        },
+
+        {
+          "id": "GET /health/mongo",
+          "method": "GET",
+          "path": "/health/mongo",
+          "summary": "Sonda de saúde da conexão com o MongoDB (operacional).",
+          "auth": "none (rede interna)",
+          "responses": {
+            "200": { "description": "Conexão saudável." },
+            "503": { "description": "MongoDB indisponível." }
+          }
+        },
+
+        {
+          "id": "GET /shows",
+          "method": "GET",
+          "path": "/shows",
+          "summary": "Lista espetáculos com filtros e paginação. Consumido internamente pelo catalog-service.",
+          "auth": "none (rede interna)",
+          "request": {
+            "queryParams": {
+              "Title":              { "type": "string",  "required": false, "description": "Filtro parcial e case-insensitive no título.", "example": "Rei" },
+              "Genre":              { "type": "string",  "required": false, "description": "Filtro parcial e case-insensitive no gênero.", "example": "Musical" },
+              "StartDate":          { "type": "string",  "format": "date-time", "required": false, "description": "Retorna espetáculos com data de início >= este valor (ISO 8601).", "example": "2025-06-01T00:00:00Z" },
+              "EndDate":            { "type": "string",  "format": "date-time", "required": false, "description": "Retorna espetáculos com data de término <= este valor.", "example": "2025-12-31T23:59:59Z" },
+              "AventuraProduction": { "type": "boolean", "required": false, "description": "true para retornar apenas produções da Aventura Teatros.", "example": true },
+              "Page":               { "type": "integer", "minimum": 1, "default": 1, "description": "Número da página (base 1)." },
+              "PageSize":           { "type": "integer", "minimum": 1, "maximum": 100, "default": 10, "description": "Itens por página (máximo 100)." }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Lista paginada de espetáculos diretamente do banco Postgres.",
+              "body": {
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "id":                 { "type": "string", "format": "uuid" },
+                    "sourceItemId":       { "type": "integer", "description": "ID historico usado pelos modelos de recomendacao." },
+                    "title":              { "type": "string" },
+                    "description":        { "type": "string", "nullable": true },
+                    "aventuraProduction": { "type": "boolean" },
+                    "startDate":          { "type": "string", "format": "date-time" },
+                    "endDate":            { "type": "string", "format": "date-time", "nullable": true },
+                    "purchaseLink":       { "type": "string", "format": "uri", "nullable": true, "description": "Link para ticketeira parceira (ex.: Sympla)." },
+                    "genres":             { "type": "array", "items": { "type": "string" } },
+                    "venues": {
+                      "type": "array",
+                      "items": {
+                        "id":      { "type": "string", "format": "uuid" },
+                        "name":    { "type": "string" },
+	                        "address": { "type": "string" }
+	                      }
+	                    },
+	                    "ratingAverage": { "type": "number", "nullable": true, "description": "Média das avaliações reais registradas no Postgres." },
+	                    "ratingCount":   { "type": "integer", "description": "Quantidade de avaliações reais registradas no Postgres." },
+	                    "createdAt": { "type": "string", "format": "date-time" }
+	                  }
+	                },
+                "pagination": {
+                  "page":       { "type": "integer" },
+                  "pageSize":   { "type": "integer" },
+                  "totalItems": { "type": "integer" },
+                  "totalPages": { "type": "integer" }
+                }
+              },
+              "example": {
+                "data": [
+                  {
+                    "id": "f3a1c2d4-0000-0000-0000-000000000001",
+                    "sourceItemId": 42,
+                    "title": "O Rei Leão",
+                    "description": "O clássico da Broadway chega ao Brasil.",
+                    "aventuraProduction": true,
+                    "startDate": "2025-07-01T20:00:00Z",
+                    "endDate": "2025-12-31T00:00:00Z",
+	                    "purchaseLink": "https://www.sympla.com.br/evento/rei-leao",
+	                    "genres": ["Musical", "Infantil"],
+	                    "venues": [
+	                      { "id": "v0000001-0000-0000-0000-000000000001", "name": "Teatro Riachuelo RJ", "address": "Rua do Passeio, 38 — Centro, Rio de Janeiro/RJ" }
+	                    ],
+	                    "ratingAverage": 4.8,
+	                    "ratingCount": 1243,
+	                    "createdAt": "2025-01-15T10:30:00Z"
+	                  }
+	                ],
+                "pagination": { "page": 1, "pageSize": 10, "totalItems": 1, "totalPages": 1 }
+              }
+            }
+	          }
+	        },
+	        {
+	          "id": "GET /shows/{id}",
+	          "method": "GET",
+	          "path": "/shows/{id}",
+	          "summary": "Retorna um espetáculo do Postgres com venues, sessões e avaliações agregadas.",
+	          "auth": "none (rede interna)",
+	          "request": {
+	            "pathParams": {
+	              "id": { "type": "string", "format": "uuid", "required": true, "description": "UUID do espetáculo." }
+	            }
+	          },
+	          "responses": {
+	            "200": {
+	              "description": "Detalhe do espetáculo diretamente do banco Postgres.",
+	              "body": {
+	                "id":                 { "type": "string", "format": "uuid" },
+	                "sourceItemId":       { "type": "integer", "description": "ID historico usado pelos modelos de recomendacao." },
+	                "title":              { "type": "string" },
+	                "description":        { "type": "string", "nullable": true },
+	                "aventuraProduction": { "type": "boolean" },
+	                "startDate":          { "type": "string", "format": "date-time" },
+	                "endDate":            { "type": "string", "format": "date-time", "nullable": true },
+	                "purchaseLink":       { "type": "string", "format": "uri", "nullable": true },
+	                "genres":             { "type": "array", "items": { "type": "string" } },
+	                "venues": {
+	                  "type": "array",
+	                  "items": {
+	                    "id":      { "type": "string", "format": "uuid" },
+	                    "name":    { "type": "string" },
+	                    "address": { "type": "string" }
+	                  }
+	                },
+	                "sessions": {
+	                  "type": "array",
+	                  "items": {
+	                    "id":          { "type": "string", "format": "uuid" },
+	                    "venueId":     { "type": "string", "format": "uuid" },
+	                    "venueName":   { "type": "string" },
+	                    "sessionDate": { "type": "string", "format": "date-time" },
+	                    "notes":       { "type": "string", "nullable": true }
+	                  }
+	                },
+	                "ratingAverage": { "type": "number", "nullable": true },
+	                "ratingCount":   { "type": "integer" },
+	                "createdAt":     { "type": "string", "format": "date-time" }
+	              }
+	            },
+	            "404": { "description": "Espetáculo não encontrado.", "body": { "message": { "type": "string" } } }
+	          }
+	        },
+	        {
+	          "id": "GET /shows/source/{sourceItemId}",
+	          "method": "GET",
+	          "path": "/shows/source/{sourceItemId}",
+	          "summary": "Retorna um espetáculo pelo ID historico usado pelos modelos de recomendacao.",
+	          "auth": "none (rede interna)",
+	          "request": {
+	            "pathParams": {
+	              "sourceItemId": { "type": "integer", "required": true, "description": "ID historico do item no dataset/modelo.", "example": 42 }
+	            }
+	          },
+	          "responses": {
+	            "200": {
+	              "description": "Espetáculo correspondente ao sourceItemId informado.",
+	              "body": "Mesmo item de resposta de GET /shows."
+	            },
+	            "404": { "description": "Espetáculo não encontrado." }
+	          }
+	        },
+	        {
+	          "id": "GET /shows/upcoming",
+	          "method": "GET",
+	          "path": "/shows/upcoming",
+	          "summary": "Lista espetáculos com pelo menos uma sessão futura, sem duplicar eventos.",
+	          "auth": "none (rede interna)",
+	          "request": {
+	            "queryParams": {
+	              "Title":              { "type": "string",  "required": false, "description": "Filtro parcial e case-insensitive no título." },
+	              "Genre":              { "type": "string",  "required": false, "description": "Filtro parcial e case-insensitive no gênero." },
+	              "StartDate":          { "type": "string",  "format": "date-time", "required": false, "description": "Retorna espetáculos com data de início >= este valor." },
+	              "EndDate":            { "type": "string",  "format": "date-time", "required": false, "description": "Retorna espetáculos com data de término <= este valor." },
+	              "AventuraProduction": { "type": "boolean", "required": false, "description": "true para retornar apenas produções da Aventura Teatros." },
+	              "Page":               { "type": "integer", "minimum": 1, "default": 1, "description": "Número da página (base 1)." },
+	              "PageSize":           { "type": "integer", "minimum": 1, "maximum": 100, "default": 10, "description": "Itens por página (máximo 100)." }
+	            }
+	          },
+	          "responses": {
+	            "200": {
+	              "description": "Lista paginada de espetáculos ordenada pela menor sessão futura (`MIN(sessions.session_date)`).",
+	              "body": "Mesmo contrato de resposta de GET /shows."
+	            }
+	          }
+	        },
+        {
+          "id": "POST /interactions",
+          "method": "POST",
+          "path": "/interactions",
+          "summary": "Persiste um evento de interação do usuário na coleção MongoDB 'interactions'. Consumido pelo tracking-service.",
+          "auth": "none (rede interna)",
+          "request": {
+            "contentType": "application/json",
+            "body": {
+              "userId":     { "type": "string", "required": true, "description": "ID pseudonimizado do usuário." },
+              "type":       { "type": "string", "required": true, "enum": ["view", "click", "dwell", "search", "favorite", "buyLink"], "description": "Tipo da interação." },
+              "sessionId":  { "type": "string", "required": false, "description": "ID da sessão de navegação." },
+              "eventId":    { "type": "string", "required": "obrigatório para view, click, dwell, favorite e buyLink", "description": "ID do espetáculo ou evento relacionado." },
+              "durationMs": { "type": "integer", "required": "obrigatório para dwell", "minimum": 1, "description": "Tempo de permanência em milissegundos (apenas para dwell, deve ser > 0)." },
+              "searchTerm": { "type": "string", "required": "obrigatório para search", "description": "Termo buscado (apenas para search)." },
+              "fromScreen": { "type": "string", "required": false, "description": "Tela de origem da navegação." },
+              "toScreen":   { "type": "string", "required": false, "description": "Tela de destino da navegação." },
+              "value":      { "type": "boolean", "required": "obrigatório para favorite", "description": "Estado do favorito: true para favoritar, false para desfavoritar." }
+            }
+          },
+          "responses": {
+            "201": {
+              "description": "Interação persistida com sucesso.",
+              "body": {
+                "id":         { "type": "string", "description": "ObjectId MongoDB gerado." },
+                "userId":     { "type": "string" },
+                "type":       { "type": "string" },
+                "createdAt":  { "type": "string", "format": "date-time" },
+                "sessionId":  { "type": "string", "nullable": true },
+                "eventId":    { "type": "string", "nullable": true },
+                "durationMs": { "type": "integer", "nullable": true },
+                "searchTerm": { "type": "string", "nullable": true },
+                "fromScreen": { "type": "string", "nullable": true },
+                "toScreen":   { "type": "string", "nullable": true },
+                "value":      { "type": "boolean", "nullable": true }
+              }
+            },
+            "400": {
+              "description": "Payload inválido.",
+              "cases": [
+                { "condition": "type não reconhecido",                       "body": { "error": "string", "allowed": ["view","click","dwell","search","favorite","buyLink"] } },
+                { "condition": "view/click/dwell/favorite/buyLink sem eventId", "body": { "error": "string" } },
+                { "condition": "favorite sem value",                         "body": { "error": "string" } },
+                { "condition": "dwell sem durationMs ou durationMs <= 0",    "body": { "error": "string" } },
+                { "condition": "search sem searchTerm",                      "body": { "error": "string" } }
+              ]
+            }
+          }
+        },
+        {
+          "id": "GET /interactions/export",
+          "method": "GET",
+          "path": "/interactions/export",
+          "summary": "Exporta interações para processamento batch pelo motor de recomendação. Consumido pelo training-pipeline.",
+          "auth": "none (rede interna)",
+          "request": {
+            "queryParams": {
+              "since": { "type": "string", "format": "date-time", "required": false, "description": "Retorna apenas interações com createdAt >= este valor (ISO 8601 UTC).", "example": "2025-06-01T00:00:00Z" },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 5000, "default": 1000, "required": false, "description": "Número máximo de documentos retornados (clamped em 5000)." }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Array de interações para o batch de recomendação.",
+              "body": {
+                "type": "array",
+                "items": {
+                  "id":         { "type": "string" },
+                  "userId":     { "type": "string" },
+                  "type":       { "type": "string" },
+                  "createdAt":  { "type": "string", "format": "date-time" },
+                  "sessionId":  { "type": "string", "nullable": true },
+                  "eventId":    { "type": "string", "nullable": true },
+                  "durationMs": { "type": "integer", "nullable": true },
+                  "searchTerm": { "type": "string", "nullable": true },
+                  "fromScreen": { "type": "string", "nullable": true },
+                  "toScreen":   { "type": "string", "nullable": true }
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "GET /recommendations/{userId}",
+          "method": "GET",
+          "path": "/recommendations/{userId}",
+          "summary": "Retorna as recomendações pré-computadas de um usuário (lookup O(1) por _id). Consumido pelo recommendation-service.",
+          "auth": "none (rede interna)",
+          "request": {
+            "pathParams": {
+              "userId": { "type": "string", "required": true, "description": "ID pseudonimizado do usuário, ou '__popular__' para o fallback global de cold-start.", "example": "u_a1b2c3d4" }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Documento de recomendações do usuário.",
+              "body": {
+                "id":           { "type": "string", "description": "userId pseudonimizado (ou '__popular__')." },
+                "strategy":     { "type": "string", "enum": ["item-based", "popularity"] },
+                "modelVersion": { "type": "string", "description": "Versão/ID do run que gerou este documento." },
+                "generatedAt":  { "type": "string", "format": "date-time" },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "itemId": { "type": "string" },
+                    "score":  { "type": "number" },
+                    "rank":   { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            },
+            "404": { "description": "Nenhum documento encontrado para o userId informado." }
+          }
+        },
+        {
+          "id": "POST /recommendations/bulk",
+          "method": "POST",
+          "path": "/recommendations/bulk",
+          "summary": "Upsert em lote de recomendações geradas pelo training-pipeline (PublisherStage). Um documento por usuário, substituição total via ReplaceOne+IsUpsert.",
+          "auth": "none (rede interna)",
+          "request": {
+            "contentType": "application/json",
+            "body": {
+              "documents": {
+                "type": "array",
+                "required": true,
+                "description": "Lista de documentos a upsert. Deve ter pelo menos 1 item.",
+                "items": {
+                  "userId":       { "type": "string", "required": true },
+                  "strategy":     { "type": "string", "required": true, "enum": ["item-based", "popularity"] },
+                  "modelVersion": { "type": "string", "required": true },
+                  "items": {
+                    "type": "array",
+                    "required": true,
+                    "items": {
+                      "itemId": { "type": "string", "required": true },
+                      "score":  { "type": "number", "required": true },
+                      "rank":   { "type": "integer", "required": true, "minimum": 1 }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "204": { "description": "Upsert concluído com sucesso." },
+            "400": { "description": "Lista de documentos ausente ou vazia.", "body": { "message": { "type": "string" } } }
+          }
+        },
+
+        {
+          "id": "POST /model-metrics",
+          "method": "POST",
+          "path": "/model-metrics",
+          "summary": "Registra as métricas de uma execução do pipeline de treinamento. Imutável: um runId repetido falha por chave duplicada (escrito pela PublisherStage).",
+          "auth": "none (serviço interno)",
+          "request": {
+            "contentType": "application/json",
+            "body": {
+              "runId":        { "type": "string", "required": true, "description": "Identificador único da execução.", "example": "knn-2026-06-24T20:00Z" },
+              "model":        { "type": "string", "required": true, "example": "knn-item-based" },
+              "status":       { "type": "string", "required": true, "description": "Resultado do quality gate.", "example": "approved" },
+              "params":       { "type": "object", "nullable": true, "description": "Hiperparâmetros da execução." },
+              "metrics":      { "type": "object", "nullable": true, "description": "Métricas de qualidade (ex.: precisionAtK, coverage)." },
+              "datasetStats": { "type": "object", "nullable": true, "description": "Estatísticas do dataset usado." },
+              "gate":         { "type": "object", "nullable": true, "description": "Decisão e limiares do quality gate." }
+            }
+          },
+          "responses": {
+            "201": { "description": "Métricas registradas.", "body": { "id": { "type": "string" } } },
+            "400": { "description": "Campos 'runId', 'model' ou 'status' ausentes.", "body": { "message": { "type": "string" } } }
+          }
+        }
+	      ]
+	    },
+
+    "inference-service": {
+      "description": "Motor de recomendação (Motor 2). Expõe inferência em tempo real usando KNN item-based com similaridade de cosseno (K=20). Treinado sobre os dados da Sprint 2 (CSV de interações). Base URL interna: http://inference-service:5006",
+      "routes": [
+        {
+          "id": "GET /recommendations",
+          "method": "GET",
+          "path": "/recommendations",
+          "summary": "Retorna lista de espetáculos recomendados para um usuário. Usa KNN item-based como estratégia principal e fallback por popularidade em cold-start.",
+          "auth": "none (serviço interno; acesso via Recommendation Service do Motor 1)",
+          "request": {
+            "queryParams": {
+              "userId": { "type": "integer", "minimum": 1, "required": true, "description": "ID do usuário-alvo.", "example": 652 },
+              "top":    { "type": "integer", "minimum": 1, "maximum": 50, "default": 10, "required": false, "description": "Quantidade de recomendações retornadas.", "example": 5 }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Recomendações geradas com sucesso.",
+              "body": {
+                "userId":   { "type": "integer", "description": "Eco do userId solicitado." },
+                "strategy": { "type": "string", "enum": ["item-based", "popularity"], "description": "'item-based': KNN sobre vetores item→usuário (cosseno, K=20). 'popularity': fallback cold-start." },
+                "count":    { "type": "integer", "minimum": 0, "description": "Tamanho efetivo do array items." },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "itemId": { "type": "string", "description": "ID do espetáculo recomendado." },
+                    "score":  { "type": "number", "minimum": 0, "description": "Score: Σ(similaridade × rating) para item-based; contagem de interações para popularity." },
+                    "rank":   { "type": "integer", "minimum": 1, "description": "Posição no ranking (1 = melhor)." }
+                  },
+                  "required": ["itemId", "score", "rank"]
+                }
+              },
+              "example": {
+                "userId": 652,
+                "strategy": "item-based",
+                "count": 5,
+                "items": [
+                  { "itemId": "20",  "score": 0.8723, "rank": 1 },
+                  { "itemId": "344", "score": 0.6541, "rank": 2 },
+                  { "itemId": "164", "score": 0.5119, "rank": 3 },
+                  { "itemId": "446", "score": 0.4882, "rank": 4 },
+                  { "itemId": "528", "score": 0.4015, "rank": 5 }
+                ]
+              }
+            },
+            "400": {
+              "description": "Parâmetros inválidos.",
+              "cases": [
+                { "condition": "userId ausente", "body": { "error": "userId é obrigatório." } },
+                { "condition": "userId <= 0",    "body": { "error": "userId deve ser positivo." } },
+                { "condition": "top fora de [1, 50]", "body": { "error": "top deve estar entre 1 e 50." } }
+              ]
+            }
+          }
+        }
+      ]
+    },
+
+    "recommendation-service": {
+      "description": "Motor 1 (orquestrador) do fluxo de recomendação. Busca o top-N no Inference Service, resolve os teatros (catálogo + geocodificação) e aplica re-ranking geográfico. Base URL interna: http://recommendation-service:5003",
+      "routes": [
+
+        {
+          "id": "GET /recommendations",
+          "method": "GET",
+          "path": "/recommendations",
+          "summary": "Retorna as recomendações personalizadas de um usuário, opcionalmente re-ranqueadas por proximidade geográfica.",
+          "auth": "none (serviço interno; acesso via API Gateway)",
+          "request": {
+            "queryParams": {
+              "userId":    { "type": "string", "required": false, "description": "ID do usuário; ausente/sem histórico cai no fallback de popularidade." },
+              "top":       { "type": "integer", "required": false, "default": 10, "description": "Quantidade máxima de itens." },
+              "lat":       { "type": "number", "required": false, "description": "Latitude do usuário (ativa o re-ranking geográfico)." },
+              "lon":       { "type": "number", "required": false, "description": "Longitude do usuário." },
+              "geoWeight": { "type": "number", "required": false, "minimum": 0, "maximum": 1, "description": "Peso α da proximidade (0 = só relevância; 1 = só distância)." }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Lista de recomendações enriquecida.",
+              "body": {
+                "userId":          { "type": "string" },
+                "strategy":        { "type": "string", "enum": ["item-based", "popularity"] },
+                "count":           { "type": "integer", "minimum": 0 },
+                "geoApplied":      { "type": "boolean", "description": "true quando houve re-ranking por proximidade." },
+                "proximityWeight": { "type": "number", "description": "α efetivo aplicado." },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "itemId":         { "type": "string" },
+                    "rank":           { "type": "integer", "minimum": 1 },
+                    "finalScore":     { "type": "number" },
+                    "scoreKnn":       { "type": "number" },
+                    "proximityScore": { "type": "number", "nullable": true },
+                    "distanceKm":     { "type": "number", "nullable": true },
+                    "venue":          { "type": "object", "nullable": true, "description": "Teatro resolvido (nome e coordenadas)." }
+                  }
+                }
+              }
+            }
+          }
+        },
+
+        {
+          "id": "GET /recommendations/compare-geo",
+          "method": "GET",
+          "path": "/recommendations/compare-geo",
+          "summary": "Retorna lado a lado o ranking sem geo e com geo, mais estatísticas do impacto do re-ranking (diagnóstico).",
+          "auth": "none (serviço interno; acesso via API Gateway)",
+          "request": {
+            "queryParams": {
+              "userId":    { "type": "string", "required": false },
+              "lat":       { "type": "number", "required": false },
+              "lon":       { "type": "number", "required": false },
+              "top":       { "type": "integer", "required": false, "default": 10 },
+              "geoWeight": { "type": "number", "required": false, "minimum": 0, "maximum": 1 }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Comparação entre os rankings sem e com re-ranking geográfico.",
+              "body": {
+                "userId":          { "type": "string" },
+                "proximityWeight": { "type": "number" },
+                "withoutGeo":      { "type": "object", "description": "Lado sem geo (strategy + items)." },
+                "withGeo":         { "type": "object", "description": "Lado com geo (strategy + items)." },
+                "stats":           { "type": "object", "description": "overlapAtK, distância média ponderada antes/depois e nº de mudanças de posição." }
+              }
+            }
+          }
+        }
+
+      ]
+    },
+
+    "tracking-service": {
+      "description": "Serviço de rastreamento comportamental. Recebe eventos de interação do app (view, click, dwell, favorite, buyLink) e os persiste de forma pseudonimizada (HMAC-SHA256 do sub do JWT) via Database API. Base URL interna: http://tracking-service:5004",
+      "routes": [
+
+        {
+          "id": "POST /tracking/interactions",
+          "method": "POST",
+          "path": "/tracking/interactions",
+          "summary": "Registra um evento de interação do usuário (telemetria fire-and-forget).",
+          "auth": "Bearer JWT",
+          "request": {
+            "contentType": "application/json",
+            "headers": {
+              "Authorization": { "type": "string", "required": true, "example": "Bearer eyJhbGci..." }
+            },
+            "body": {
+              "userId":     { "type": "string", "required": true, "description": "Identificador do usuário (pseudonimizado no armazenamento)." },
+              "type":       { "type": "string", "required": true, "enum": ["view", "click", "dwell", "favorite", "buyLink"], "example": "click" },
+              "eventId":    { "type": "string", "nullable": true, "description": "ID do espetáculo relacionado." },
+              "sessionId":  { "type": "string", "nullable": true },
+              "durationMs": { "type": "integer", "nullable": true, "description": "Duração para eventos de dwell." },
+              "searchTerm": { "type": "string", "nullable": true },
+              "fromScreen": { "type": "string", "nullable": true },
+              "toScreen":   { "type": "string", "nullable": true },
+              "value":      { "type": "boolean", "nullable": true, "description": "Estado para eventos toggle (ex.: favoritar/desfavoritar)." }
+            }
+          },
+          "responses": {
+            "202": { "description": "Evento aceito para processamento (fire-and-forget)." },
+            "400": { "description": "Payload inválido (ex.: type fora do enum)." },
+            "401": { "description": "Token ausente ou inválido." }
+          }
+        }
+
+      ]
+    }
+
+  }
+}

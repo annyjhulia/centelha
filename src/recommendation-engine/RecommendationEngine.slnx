@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/services/">
+    <Project Path="training-pipeline/TrainingPipeline.csproj" />
+    <Project Path="inference-service/InferenceService.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TrainingPipeline.Tests/TrainingPipeline.Tests.csproj" />
+    <Project Path="tests/InferenceService.Tests/InferenceService.Tests.csproj" />
+  </Folder>
+</Solution>

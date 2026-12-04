@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aventura-teatros/g01/src/shared/api-contracts/recommendations.schema.json",
+  "title": "Recommendations API Contract",
+  "description": "Contrato do endpoint GET /recommendations do inference-service. Documenta request (query params) e response do RecommendationsController.",
+  "type": "object",
+  "properties": {
+    "request": {
+      "type": "object",
+      "description": "Query parameters aceitos por GET /recommendations.",
+      "properties": {
+        "userId": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Identificador do usuário-alvo das recomendações. Obrigatório."
+        },
+        "top": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 10,
+          "description": "Quantidade de itens retornados. Default 10."
+        }
+      },
+      "required": ["userId"]
+    },
+    "response": {
+      "type": "object",
+      "description": "Payload retornado em 200 OK.",
+      "properties": {
+        "userId": {
+          "type": "integer",
+          "description": "Eco do userId solicitado."
+        },
+        "strategy": {
+          "type": "string",
+          "enum": ["item-based", "popularity"],
+          "description": "Estratégia usada na recomendação. 'item-based' é o modelo principal (KNN sobre vetores item→usuário, cosseno, K=20, alinhado ao notebook KNN.ipynb da Sprint 2). 'popularity' indica fallback (cold start ou ausência de itens similares)."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Tamanho efetivo do array items."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "itemId": {
+                "type": "string",
+                "description": "Identificador do item recomendado."
+              },
+              "score": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Score do item. Para item-based: Σ (similaridade × rating_user_item_consumido). Para popularity: contagem de interações no item."
+              },
+              "rank": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Posição na lista (1 = melhor)."
+              }
+            },
+            "required": ["itemId", "score", "rank"]
+          }
+        }
+      },
+      "required": ["userId", "strategy", "count", "items"]
+    },
+    "errors": {
+      "type": "object",
+      "description": "Respostas de erro.",
+      "properties": {
+        "400": {
+          "type": "object",
+          "description": "Parâmetro inválido ou ausente.",
+          "properties": {
+            "error": { "type": "string" }
+          },
+          "required": ["error"]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "request": { "userId": 652, "top": 5 },
+      "response": {
+        "userId": 652,
+        "strategy": "item-based",
+        "count": 5,
+        "items": [
+          { "itemId": "20", "score": 0.8723, "rank": 1 },
+          { "itemId": "344", "score": 0.6541, "rank": 2 },
+          { "itemId": "164", "score": 0.5119, "rank": 3 },
+          { "itemId": "446", "score": 0.4882, "rank": 4 },
+          { "itemId": "528", "score": 0.4015, "rank": 5 }
+        ]
+      }
+    }
+  ]
+}

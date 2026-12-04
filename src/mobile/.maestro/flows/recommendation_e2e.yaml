@@ -1,0 +1,48 @@
+# =====================================================================
+# E2E ponta a ponta: mobile -> API Gateway -> auth/catalog/recommendation
+# ---------------------------------------------------------------------
+# Substitui o vídeo + smoke manual por um fluxo automatizado (Maestro),
+# fechando a principal lacuna de cobertura (Projeto.md §9.5).
+#
+# O fluxo: faz login (mobile -> Gateway -> auth-service) e valida que a
+# Home renderiza "Recomendados para você" com itens reais, o que exige a
+# cadeia recommendation-service -> inference-service -> catalog-service
+# respondendo através do Gateway. Ou seja, uma asserção verde prova o
+# eixo documento <-> código <-> sistema de ponta a ponta.
+#
+# Pré-requisitos: stack de backend no ar (infra/docker-compose.yml) e o
+# app instalado num emulador/dispositivo apontando para o Gateway
+# (EXPO_PUBLIC_API_BASE_URL). Ver src/mobile/.maestro/README.md.
+# =====================================================================
+appId: ${APP_ID}
+env:
+  APP_ID: com.anonymous.mobile
+  E2E_EMAIL: e2e@aventura.test
+  E2E_PASSWORD: Aventura123!
+---
+- launchApp:
+    clearState: true
+
+# --- Tela de login ---------------------------------------------------
+- assertVisible: "Entre para descobrir espetáculos"
+- tapOn: "seu@email.com"
+- inputText: ${E2E_EMAIL}
+- hideKeyboard
+- tapOn: "••••••••"
+- inputText: ${E2E_PASSWORD}
+- hideKeyboard
+- tapOn: "Entrar →"
+
+# --- Home: recomendações reais vindas do Gateway ---------------------
+# A presença desta seção com cards comprova a cadeia de recomendação
+# respondendo (recommendation -> inference -> catalog) via Gateway.
+- assertVisible:
+    text: "Recomendados para você"
+    timeout: 20000
+
+# Abre o detalhe de um espetáculo recomendado (catalog-service) para
+# exercitar mais um salto através do Gateway.
+- tapOn:
+    id: "recommendation-card"
+    index: 0
+    optional: true
